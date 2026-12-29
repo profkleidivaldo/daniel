@@ -171,6 +171,7 @@ h1,h2,h3,.ui,.btn,.brand,.lesson-card,.ref-btn,.idbox,.live-panel,.hero p{font-f
 .ref-btn{font-size:14px;background:#e6ecf8;color:var(--wine-dark);box-shadow:none}.ref-btn:hover{color:#fff}
 .foot{text-align:center;margin-top:30px}.foot a{color:var(--muted)}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.bible-tools{display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}.bible-tools select{flex:1;min-width:0;font-size:15px;padding:8px;border-radius:10px;border:1px solid var(--line)}.verse.hit{background:#fbf0cf}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;700;800&family=Spectral:wght@400;600&display=swap" rel="stylesheet">
 </head>
@@ -272,7 +273,7 @@ h1,h2,h3,.ui,.btn,.brand,.lesson-card,.ref-btn,.idbox,.live-panel,.hero p{font-f
       <button class="sheet-close" id="closeSheet">×</button>
     </div>
     <div class="sheet-body" id="sheetBody"></div>
-    <div class="sheet-note">Texto consultado pela Bible-API • tradução Almeida</div>
+    <div class="bible-tools"><select id="bibleVersion" aria-label="Versão da Bíblia"></select><button class="btn ghost" id="wholeBtn">Capítulo inteiro</button></div>
   </div>
 </div>
 
@@ -471,37 +472,6 @@ function escapeHtml(value){
    POPUP CENTRALIZADO DE TEXTO BÍBLICO
    (mesmo princípio do sistema bible-api.com / tradução Almeida)
    ========================================================= */
-const bibleCache = new Map();
-
-let bibleReq=0;
-function openBible(ref){
-  const req=++bibleReq;
-  $("overlay").classList.add("show");
-  $("sheetTitle").textContent = "📖 " + ref;
-  $("sheetBody").innerHTML = '<div class="loading">Carregando o texto bíblico…</div>';
-  const key = ref.replace(/–/g,"-");
-  if(bibleCache.has(key)){ renderSheet(bibleCache.get(key)); return; }
-  fetch("https://bible-api.com/"+encodeURIComponent(key)+"?translation=almeida")
-    .then(res=>{ if(!res.ok) throw new Error(); return res.json(); })
-    .then(data=>{ bibleCache.set(key,data); if(req===bibleReq) renderSheet(data); })
-    .catch(()=>{
-      if(req!==bibleReq) return;
-      $("sheetBody").innerHTML = `<div class="error"><strong>Não foi possível carregar esta passagem.</strong><br>
-      Verifique sua conexão com a internet e tente novamente.<br><br>
-      <small>Referência: ${escapeHtml(ref)}</small></div>`;
-    });
-}
-
-function renderSheet(data){
-  if(!data || !data.verses || !data.verses.length){
-    $("sheetBody").innerHTML = '<div class="error">A API não retornou o texto para esta referência.</div>';
-    return;
-  }
-  $("sheetBody").innerHTML = data.verses.map(v=>
-    `<div class="verse"><b>${escapeHtml(String(v.verse))}</b>${escapeHtml((v.text||"").trim())}</div>`
-  ).join("");
-}
-
 function closeSheet(){ $("overlay").classList.remove("show"); }
 $("closeSheet").addEventListener("click",closeSheet);
 $("overlay").addEventListener("click",e=>{ if(e.target===$("overlay")) closeSheet(); });
@@ -585,5 +555,6 @@ if(store.get("daniel_dirty")||Object.keys(answers).length) sync();
 /* Init */
 renderHome();
 </script>
+<script src="biblia.js"></script>
 </body>
 </html>
