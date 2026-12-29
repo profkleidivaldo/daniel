@@ -172,6 +172,7 @@ h1,h2,h3,.ui,.btn,.brand,.lesson-card,.ref-btn,.idbox,.live-panel,.hero p{font-f
 .foot{text-align:center;margin-top:30px}.foot a{color:var(--muted)}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .bible-tools{display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}.bible-tools select{flex:1;min-width:0;font-size:15px;padding:8px;border-radius:10px;border:1px solid var(--line)}.verse.hit{background:#fbf0cf}
+.decision,.fb{display:block;margin:12px 14px;padding:14px;background:#fff;border:1px solid var(--line);border-left:5px solid var(--gold);border-radius:10px;font-family:Arial,sans-serif}.decision label{display:flex;gap:10px;margin:10px 0}.decision input{width:20px;height:20px;flex:none}.fb{background:#eef7ee;margin:10px 0}.fb p{margin:4px 0;white-space:pre-wrap}a.btn{display:inline-block;text-decoration:none}.idbox>input{width:100%;box-sizing:border-box}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;700;800&family=Spectral:wght@400;600&display=swap" rel="stylesheet">
 </head>
@@ -215,20 +216,7 @@ h1,h2,h3,.ui,.btn,.brand,.lesson-card,.ref-btn,.idbox,.live-panel,.hero p{font-f
       <button class="back" id="backHome2">‹</button>
       <div class="ui" style="font-size:13px;color:var(--muted)">Voltar às lições</div>
     </div>
-    <div class="live-panel">
-      <h2>🎥 Sala permanente de aula e conversa</h2>
-      <p>Esta sala está sempre disponível. Use o mesmo link em todas as aulas ao vivo e para conversar com o professor e os colegas.</p>
-      <div class="link-row">
-        <input id="liveLink" readonly>
-        <button class="btn ghost" id="copyLive">Copiar link</button>
-        <button class="btn ghost" id="openLive">Abrir em nova aba</button>
-      </div>
-      <div class="name-row">
-        <input id="studentName" placeholder="Seu nome (aparece na sala e nas respostas)">
-        <button class="btn primary" id="joinLive">Entrar na sala</button>
-      </div>
-      <div id="liveFrameWrap"></div>
-    </div>
+    <div class="live-panel"><h2>Aula ao vivo</h2><div id="liveBox"></div></div>
   </section>
 
   <!-- LESSON -->
@@ -321,9 +309,6 @@ try{
 /* ===== CONFIGURAÇÃO DA SALA AO VIVO (Jitsi Meet) =====
    Troque JITSI_ROOM por um nome só seu e difícil de adivinhar.
    O link permanente será: https://JITSI_DOMAIN/JITSI_ROOM */
-const JITSI_DOMAIN = "meet.jit.si";
-const JITSI_ROOM   = "BibliaFacil-Daniel-Estudo-Ao-Vivo-7QK2";
-const JITSI_URL    = "https://" + JITSI_DOMAIN + "/" + JITSI_ROOM;
 
 /* ===== RESPOSTAS DOS ESTUDANTES (salvas no navegador) ===== */
 let answers = {};
@@ -480,24 +465,6 @@ document.addEventListener("keydown",e=>{ if(e.key==="Escape") closeSheet(); });
 /* =========================================================
    AULA AO VIVO — Jitsi Meet (link permanente)
    ========================================================= */
-$("liveBtn").addEventListener("click",()=>{
-  $("liveLink").value = JITSI_URL;
-  $("studentName").value = getName();
-  showView("liveView");
-});
-$("backHome2").addEventListener("click",()=>{ $("liveFrameWrap").innerHTML=""; renderHome(); showView("homeView"); });
-$("copyLive").addEventListener("click",()=>{
-  const done_=()=>toast("Link copiado!");
-  if(navigator.clipboard) navigator.clipboard.writeText(JITSI_URL).then(done_,()=>{$("liveLink").select();document.execCommand("copy");done_();});
-  else { $("liveLink").select(); document.execCommand("copy"); done_(); }
-});
-function liveUrl(){
-  const n=$("studentName").value.trim(); if(n) setName(n);
-  return JITSI_URL + (n ? '#userInfo.displayName="'+encodeURIComponent(n)+'"' : "");
-}
-$("openLive").addEventListener("click",()=>window.open(liveUrl(),"_blank","noopener"));
-$("joinLive").addEventListener("click",()=>{ queueSync(); window.open(liveUrl(),"_blank","noopener"); });
-
 /* =========================================================
    EXPORTAR / IMPRIMIR RESPOSTAS
    ========================================================= */
@@ -536,7 +503,7 @@ async function sync(){
   if(sending) return;
   sending=true; const v=version; status("Enviando…");
   try{
-    const r=await (await fetch(API_URL,{method:"POST",body:JSON.stringify({action:"save",id:uid,name:getName(),answers,done:[...done]})})).json();
+    const r=await (await fetch(API_URL,{method:"POST",body:JSON.stringify({action:"save",id:uid,name:getName(),answers,done:[...done],phone:store.get("daniel_phone")||"",decisions:JSON.parse(store.get("daniel_decisions")||"{}")})})).json();
     if(!r.ok) throw new Error();
     if(v===version){ store.set("daniel_dirty",""); status("✓ Respostas enviadas ao professor"); }
   }catch(e){ status("Não foi possível enviar. Tentaremos de novo quando houver conexão."); }
@@ -547,7 +514,7 @@ $("saveMe").onclick=()=>{ const n=$("me").value.trim(); if(!n) return toast("Esc
 $("switchMe").onclick=()=>{
   if(store.get("daniel_dirty")) return toast("Há respostas ainda não enviadas. Envie antes de trocar.");
   if(!confirm("Apagar deste aparelho os dados do estudante atual?")) return;
-  ["uid","name","answers","done","dirty"].forEach(k=>localStorage.removeItem("daniel_"+k)); location.reload();
+  ["uid","name","answers","done","dirty","phone","decisions"].forEach(k=>localStorage.removeItem("daniel_"+k)); location.reload();
 };
 addEventListener("online",sync);
 if(store.get("daniel_dirty")||Object.keys(answers).length) sync();
@@ -556,5 +523,7 @@ if(store.get("daniel_dirty")||Object.keys(answers).length) sync();
 renderHome();
 </script>
 <script src="biblia.js"></script>
+<script src="decisoes.js"></script>
+<script src="extras.js"></script>
 </body>
 </html>

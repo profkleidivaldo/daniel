@@ -4,49 +4,92 @@
 body{margin:0;background:#edf0f5;color:#17213a;font:16px/1.5 system-ui,sans-serif}
 header{background:#0f2247;color:#fff;border-bottom:3px solid #d3a83f;padding:14px 20px}header a{color:#fff;float:right}
 main{max-width:900px;margin:auto;padding:16px}
-input,select,button{font:inherit;padding:10px;border-radius:8px;border:1px solid #c5cddd}button{background:#1d3f7a;color:#fff;cursor:pointer}
+input,select,button,textarea{font:inherit;padding:10px;border-radius:8px;border:1px solid #c5cddd}button{background:#1d3f7a;color:#fff;cursor:pointer}
 .box{background:#fff;border-radius:12px;padding:14px;margin:12px 0;overflow-x:auto}
 table{width:100%;border-collapse:collapse}td,th{padding:8px;text-align:left;border-bottom:1px solid #e3e7f0}
-.a{white-space:pre-wrap;background:#f4f6fb;padding:10px;border-radius:8px;border-left:3px solid #d3a83f}[hidden]{display:none}
+textarea{width:100%;box-sizing:border-box;margin:8px 0;font:inherit}a{color:#1d3f7a}.a{white-space:pre-wrap;background:#f4f6fb;padding:10px;border-radius:8px;border-left:3px solid #d3a83f}[hidden]{display:none}
 </style></head><body>
 <header><a href="index.html">Voltar ao estudo</a><b>Painel do professor</b></header>
 <main>
 <form id="login" class="box"><label for="senha">Senha</label> <input id="senha" type="password" inputmode="numeric" required> <button>Entrar</button></form>
 <p id="msg" role="status"></p>
 <div id="painel" hidden>
+<details class="box"><summary><b>Aula ao vivo e gravações</b></summary>
+<p><label>Link da aula (Meet, Zoom, YouTube…)<br><input id="cLink" type="url" size="40" placeholder="https://"></label></p>
+<p><label>Aviso aos alunos<br><input id="cAviso" size="40"></label></p>
+<p><label>Seu WhatsApp com DDD<br><input id="cWhats" type="tel"></label></p>
+<p>Horários (deixe vazio nos dias sem aula)</p><div id="dias"></div>
+<p><label>Duração em minutos <input id="cDur" type="number" min="15" max="300" value="60"></label></p>
+<p><label>Gravações, uma por linha: Título | link<br><textarea id="cGrav" rows="5"></textarea></label></p>
+<button id="salvarConfig">Salvar aula</button> <span id="cMsg" role="status"></span></details>
 <button id="atualizar">Atualizar</button> <button id="csv">Baixar planilha (CSV)</button>
-<div class="box"><table><thead><tr><th>Estudante</th><th>Respostas</th><th>Lições concluídas</th><th>Último envio</th><th></th></tr></thead><tbody id="alunos"></tbody></table></div>
+<div class="box"><table><thead><tr><th>Estudante</th><th>Respostas</th><th>Lições concluídas</th><th>WhatsApp</th><th>Último envio</th><th></th></tr></thead><tbody id="alunos"></tbody></table></div>
 <label>Lição <select id="filtro"><option value="">Todas</option></select></label>
 <div id="detalhe"></div>
 </div></main>
-<script src="config.js"></script><script src="licoes.js"></script>
+<script src="config.js"></script><script src="licoes.js"></script><script src="decisoes.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const esc=v=>String(v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let dados, senha="", atual="";
 LESSONS.forEach((l,i)=>$("filtro").add(new Option((i+1)+". "+l.title,i+1)));
 const dele=id=>dados.respostas.filter(r=>r[0]===id&&String(r[4]).trim());
+const nomes=["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
+$("dias").innerHTML=nomes.map((n,i)=>`<label style="display:inline-block;margin:4px">${n}<br><input type="time" id="dia${i}"></label>`).join("");
+const api=async body=>(await fetch(API_URL,{method:"POST",body:JSON.stringify({senha,...body})})).json();
+const fone=v=>{const d=String(v).replace(/\D/g,"");return d.length===10||d.length===11?"55"+d:d;};
+function preencher(c){
+  $("cLink").value=c.link||""; $("cAviso").value=c.aviso||""; $("cWhats").value=c.whats||""; $("cDur").value=c.duracao||60;
+  nomes.forEach((_,i)=>$("dia"+i).value=(c.agenda||{})[i]||"");
+  $("cGrav").value=(c.gravacoes||[]).map(g=>g.titulo+" | "+g.url).join("\n");
+}
+$("salvarConfig").onclick=async()=>{
+  const url=$("cLink").value.trim(), linhas=$("cGrav").value.split("\n").filter(l=>l.trim());
+  const gravacoes=linhas.map(l=>{const p=l.split("|");return {url:p.pop().trim(),titulo:p.join("|").trim()||"Aula gravada"};});
+  if((url&&!url.startsWith("https://"))||gravacoes.some(g=>!g.url.startsWith("https://"))) return $("cMsg").textContent="Todos os links precisam começar com https://";
+  if(gravacoes.length>40) return $("cMsg").textContent="Máximo de 40 gravações.";
+  const config={link:url,aviso:$("cAviso").value.trim().slice(0,300),whats:fone($("cWhats").value),duracao:Number($("cDur").value),tz:new Date().getTimezoneOffset(),agenda:Object.fromEntries(nomes.map((_,i)=>[i,$("dia"+i).value])),gravacoes};
+  $("cMsg").textContent="Salvando…";
+  try{ const r=await api({action:"config",config}); $("cMsg").textContent=r.ok?"✓ Salvo":r.erro; }catch(e){ $("cMsg").textContent="Não foi possível salvar."; }
+};
 async function carregar(){
   if(!API_URL) return $("msg").textContent="Configure a URL do Apps Script em config.js.";
   $("msg").textContent="Carregando…";
   try{
     const r=await (await fetch(API_URL,{method:"POST",body:JSON.stringify({action:"list",senha})})).json();
     if(!r.ok) return $("msg").textContent=r.erro;
-    dados=r; $("login").hidden=true; $("painel").hidden=false;
+    if(!r.feedback) return $("msg").textContent="Atualize o Apps Script para a nova versão.";
+    dados=r; preencher(r.config); $("login").hidden=true; $("painel").hidden=false;
     $("msg").textContent=r.usuarios.length?"":"Nenhum estudante enviou respostas ainda.";
-    $("alunos").innerHTML=r.usuarios.map(u=>`<tr><td>${esc(u[1])}</td><td>${dele(u[0]).length}</td><td>${esc(u[4]||"—")}</td><td>${new Date(u[3]).toLocaleString("pt-BR")}</td><td><button data-id="${esc(u[0])}">Ver</button></td></tr>`).join("");
+    $("alunos").innerHTML=r.usuarios.map(u=>`<tr><td>${esc(u[1])}</td><td>${dele(u[0]).length}</td><td>${esc(u[4]||"—")}</td><td>${fone(u[5])?`<a target="_blank" rel="noopener" href="https://wa.me/${fone(u[5])}">Conversar</a>`:"—"}</td><td>${new Date(u[3]).toLocaleString("pt-BR")}</td><td><button data-id="${esc(u[0])}">Ver</button></td></tr>`).join("");
     ver();
   }catch(e){ $("msg").textContent="Sem resposta do Apps Script. Confira a URL e se o acesso está como “Qualquer pessoa”."; }
 }
 function ver(){
   const u=dados.usuarios.find(x=>x[0]===atual), f=Number($("filtro").value);
   if(!u) return $("detalhe").innerHTML="";
-  const lista=dele(atual).filter(r=>!f||r[2]===f).sort((a,b)=>a[2]-b[2]||a[3]-b[3]);
-  $("detalhe").innerHTML=`<h2>${esc(u[1])}</h2>`+(lista.map(r=>{
-    const l=LESSONS[r[2]-1], q=l&&l.questions[r[3]-1];
-    return `<div class="box"><small>Lição ${+r[2]}, pergunta ${+r[3]}</small><p><b>${esc(q?q.q:"")}</b></p><div class="a">${esc(r[4])}</div></div>`;
-  }).join("")||"<p>Sem respostas nesta seleção.</p>");
+  let dec={}; try{dec=JSON.parse(u[6]||"{}")}catch(e){}
+  const campo=(l,q)=>{const x=dados.feedback.find(v=>v[0]===atual&&v[1]===l&&v[2]===q);return `<textarea rows="2" aria-label="Sua devolutiva" placeholder="Escreva sua devolutiva">${esc(x?x[3]:"")}</textarea><button data-l="${l}" data-q="${q}">Enviar devolutiva</button>`;};
+  let html="";
+  LESSONS.forEach((lic,i)=>{
+    if(f&&f!==i+1) return;
+    const lista=dele(atual).filter(r=>r[2]===i+1).sort((a,b)=>a[3]-b[3]), marc=dec[i]||[];
+    if(!lista.length&&!marc.length) return;
+    html+=`<h3>Lição ${i+1}: ${esc(lic.title)}</h3>`+lista.map(r=>`<div class="box"><p><b>${+r[3]}. ${esc(lic.questions[r[3]-1]?.q||"")}</b></p><div class="a">${esc(r[4])}</div>${campo(i+1,r[3])}</div>`).join("")
+      +`<div class="box"><b>Minha Decisão</b><ul>${DECISIONS[i].map((t,j)=>`<li>${marc.includes(j)?"☑":"☐"} ${esc(t)}</li>`).join("")}</ul>${campo(i+1,0)}</div>`;
+  });
+  $("detalhe").innerHTML=`<h2>${esc(u[1])}</h2>`+(html||"<p>Sem respostas nesta seleção.</p>");
 }
+$("detalhe").onclick=async e=>{
+  const b=e.target.closest("button[data-l]"); if(!b) return;
+  const id=atual, licao=+b.dataset.l, pergunta=+b.dataset.q, texto=b.previousElementSibling.value.trim();
+  b.textContent="Enviando…";
+  try{
+    const r=await api({action:"feedback",id,licao,pergunta,texto}); if(!r.ok) throw 0;
+    dados.feedback=dados.feedback.filter(v=>!(v[0]===id&&v[1]===licao&&v[2]===pergunta)); if(texto) dados.feedback.push([id,licao,pergunta,texto]);
+    b.textContent="✓ Enviada";
+  }catch(x){ b.textContent="Falhou. Tentar de novo"; }
+};
 $("login").onsubmit=e=>{e.preventDefault();senha=$("senha").value;carregar();};
 $("atualizar").onclick=carregar; $("filtro").onchange=ver;
 $("alunos").onclick=e=>{if(e.target.dataset.id){atual=e.target.dataset.id;ver();$("detalhe").scrollIntoView();}};
