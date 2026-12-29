@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Painel do professor</title>
+<style>
+body{margin:0;background:#edf0f5;color:#17213a;font:16px/1.5 system-ui,sans-serif}
+header{background:#0f2247;color:#fff;border-bottom:3px solid #d3a83f;padding:14px 20px}header a{color:#fff;float:right}
+main{max-width:900px;margin:auto;padding:16px}
+input,select,button{font:inherit;padding:10px;border-radius:8px;border:1px solid #c5cddd}button{background:#1d3f7a;color:#fff;cursor:pointer}
+.box{background:#fff;border-radius:12px;padding:14px;margin:12px 0;overflow-x:auto}
+table{width:100%;border-collapse:collapse}td,th{padding:8px;text-align:left;border-bottom:1px solid #e3e7f0}
+.a{white-space:pre-wrap;background:#f4f6fb;padding:10px;border-radius:8px;border-left:3px solid #d3a83f}[hidden]{display:none}
+</style></head><body>
+<header><a href="index.html">Voltar ao estudo</a><b>Painel do professor</b></header>
+<main>
+<form id="login" class="box"><label for="senha">Senha</label> <input id="senha" type="password" inputmode="numeric" required> <button>Entrar</button></form>
+<p id="msg" role="status"></p>
+<div id="painel" hidden>
+<button id="atualizar">Atualizar</button> <button id="csv">Baixar planilha (CSV)</button>
+<div class="box"><table><thead><tr><th>Estudante</th><th>Respostas</th><th>Lições concluídas</th><th>Último envio</th><th></th></tr></thead><tbody id="alunos"></tbody></table></div>
+<label>Lição <select id="filtro"><option value="">Todas</option></select></label>
+<div id="detalhe"></div>
+</div></main>
+<script src="config.js"></script><script src="licoes.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const esc=v=>String(v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let dados, senha="", atual="";
+LESSONS.forEach((l,i)=>$("filtro").add(new Option((i+1)+". "+l.title,i+1)));
+const dele=id=>dados.respostas.filter(r=>r[0]===id&&String(r[4]).trim());
+async function carregar(){
+  if(!API_URL) return $("msg").textContent="Configure a URL do Apps Script em config.js.";
+  $("msg").textContent="Carregando…";
+  try{
+    const r=await (await fetch(API_URL,{method:"POST",body:JSON.stringify({action:"list",senha})})).json();
+    if(!r.ok) return $("msg").textContent=r.erro;
+    dados=r; $("login").hidden=true; $("painel").hidden=false;
+    $("msg").textContent=r.usuarios.length?"":"Nenhum estudante enviou respostas ainda.";
+    $("alunos").innerHTML=r.usuarios.map(u=>`<tr><td>${esc(u[1])}</td><td>${dele(u[0]).length}</td><td>${esc(u[4]||"—")}</td><td>${new Date(u[3]).toLocaleString("pt-BR")}</td><td><button data-id="${esc(u[0])}">Ver</button></td></tr>`).join("");
+    ver();
+  }catch(e){ $("msg").textContent="Sem resposta do Apps Script. Confira a URL e se o acesso está como “Qualquer pessoa”."; }
+}
+function ver(){
+  const u=dados.usuarios.find(x=>x[0]===atual), f=Number($("filtro").value);
+  if(!u) return $("detalhe").innerHTML="";
+  const lista=dele(atual).filter(r=>!f||r[2]===f).sort((a,b)=>a[2]-b[2]||a[3]-b[3]);
+  $("detalhe").innerHTML=`<h2>${esc(u[1])}</h2>`+(lista.map(r=>{
+    const l=LESSONS[r[2]-1], q=l&&l.questions[r[3]-1];
+    return `<div class="box"><small>Lição ${+r[2]}, pergunta ${+r[3]}</small><p><b>${esc(q?q.q:"")}</b></p><div class="a">${esc(r[4])}</div></div>`;
+  }).join("")||"<p>Sem respostas nesta seleção.</p>");
+}
+$("login").onsubmit=e=>{e.preventDefault();senha=$("senha").value;carregar();};
+$("atualizar").onclick=carregar; $("filtro").onchange=ver;
+$("alunos").onclick=e=>{if(e.target.dataset.id){atual=e.target.dataset.id;ver();$("detalhe").scrollIntoView();}};
+$("csv").onclick=()=>{
+  const c=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+  const linhas=[["Nome","Lição","Pergunta","Resposta"],...dados.respostas.filter(r=>String(r[4]).trim()).map(r=>[r[1],r[2],r[3],r[4]])];
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob(["\ufeff"+linhas.map(l=>l.map(c).join(";")).join("\n")],{type:"text/csv"}));
+  a.download="respostas.csv"; a.click();
+};
+</script></body></html>
